@@ -113,6 +113,30 @@
       mix-blend-mode: multiply; /* 白背景透過 */
     }
 
+    /* 事業者概要テーブル */
+    .overview-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 1.05rem;
+    }
+    .overview-table th,
+    .overview-table td {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-color);
+      text-align: left;
+      vertical-align: top;
+    }
+    .overview-table th {
+      width: 38%;
+      font-weight: 600;
+      color: var(--text-color);
+      padding-right: 16px;
+    }
+    .overview-table td {
+      width: 62%;
+      color: var(--text-color);
+    }
+
     #contact-sheet-container { flex-direction: column; width: 100%; max-width: 800px; margin: 0 auto; }
     .back-btn {
       align-self: flex-start; margin-bottom: 30px; background: none; border: none;
@@ -170,8 +194,9 @@
       body { padding: 30px 20px 50px 20px; font-size: 16px; }
       .main-container { flex-direction: column; gap: 30px; }
       .service-list, .description-display { width: 100%; }
+      .overview-table { font-size: 0.95rem; }
+      .overview-table th { width: 42%; }
       footer { margin-top: 40px; justify-content: flex-end; }
-      
     }
   </style>
 </head>
@@ -253,6 +278,23 @@
         </svg>
         <span>コンセプト</span>
       </div>
+
+      <div class="parent-item service-item-parent" data-target="desc-overview" style="margin-top: 15px;">
+        <svg class="parent-tree-icon" viewBox="0 0 100 100">
+          <rect x="6" y="6" width="88" height="88" rx="2" stroke-width="7"/>
+          <path d="M 50 94 Q 50 70 50 55" stroke-width="7"/>
+          <path d="M 50 55 C 45 42 28 35 6 35" stroke-width="6"/>
+          <path d="M 50 55 C 55 42 72 35 94 35" stroke-width="6"/>
+          <path d="M 44 48 C 30 32 18 20 6 18" stroke-width="5"/>
+          <path d="M 56 48 C 70 32 82 20 94 18" stroke-width="5"/>
+          <path d="M 32 38 C 25 24 16 12 6 12" stroke-width="5"/>
+          <path d="M 68 38 C 75 24 84 12 94 12" stroke-width="5"/>
+          <path d="M 50 55 C 45 32 35 18 25 6" stroke-width="5"/>
+          <path d="M 50 55 C 55 32 65 18 75 6" stroke-width="5"/>
+          <path d="M 50 40 L 50 6" stroke-width="5"/>
+        </svg>
+        <span>事業者概要</span>
+      </div>
     </div>
 
     <div class="description-display">
@@ -276,6 +318,32 @@
         20年以上に亘って東北大学や学会事務局、官公庁などで印刷・学会対応などの営業を行ってきた実績を生かし、あらゆるお悩みやご要望にお応えします。<br>丁寧で分かり易くをモットーに、安心して利用できる対応を心がけています。<br>
         <img src="concept-icon.png" alt="コンセプトアイコン" style="width:440px;" class="desc-icon">
       </p>
+
+      <!-- 事業者概要（内容は<td></td>の間に手入力してください） -->
+      <div id="desc-overview" class="description-text">
+        <table class="overview-table">
+          <tr>
+            <th>屋号</th>
+            <td>TABATAWORKS</td>
+          </tr>
+          <tr>
+            <th>代表者</th>
+            <td>田端健太郎</td>
+          </tr>
+          <tr>
+            <th>所在地</th>
+            <td>宮城県仙台市泉区</td>
+          </tr>
+          <tr>
+            <th>事業内容</th>
+            <td>印刷物のデザイン・制作、学会・イベント運営のサポート、名入れグッズ・ノベルティ制作、交通広告・折込広告などのPR掲載サポート</td>
+          </tr>
+          <tr>
+            <th>インボイス登録番号</th>
+            <td>T1810140149507</td>
+          </tr>
+        </table>
+      </div>
     </div>
   </main>
 
