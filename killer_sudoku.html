@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>キラー数独</title>
+<style>
+:root{
+  --bg:#f4f3ee;--panel:#fff;--border:#2c2c2a;--border-light:#d3d1c7;
+  --text:#2c2c2a;--text-sub:#5f5e5a;--text-user:#185fa5;
+  --text-danger:#a32d2d;--sel-bg:#b5d4f4;--peer-bg:#eceae2;
+  --same-bg:#fac775;--accent:#185fa5;
+}
+*{box-sizing:border-box;}
+body{margin:0;padding:16px 12px 24px;background:var(--bg);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+  color:var(--text);display:flex;flex-direction:column;align-items:flex-start;}
+#app{width:100%;max-width:800px;}
+.btn-icon{font-size:1.9em;line-height:1;vertical-align:middle;}
+#screen-game{display:flex;align-items:flex-start;justify-content:center;gap:22px;}
+#side-panel{display:flex;flex-direction:column;gap:18px;width:168px;flex-shrink:0;padding-top:2px;}
+.panel-block{display:flex;flex-direction:column;gap:8px;}
+button{font-family:inherit;font-size:14px;padding:8px 14px;border-radius:8px;
+  border:1.5px solid var(--border-light);background:var(--panel);color:var(--text);cursor:pointer;}
+button:hover{background:#eef4fb;border-color:var(--accent);}
+button:active{transform:scale(0.97);}
+button:disabled{opacity:0.4;cursor:default;}
+button:disabled:hover{background:var(--panel);border-color:var(--border-light);}
+#side-panel button{width:100%;text-align:left;font-size:13px;padding:9px 12px;}
+#brain-btn{line-height:1.5;white-space:normal;}
+#brain-btn #best-record{font-size:11px;color:var(--text-sub);display:block;}
+#game-title{font-size:26px;font-weight:700;margin:0 0 1px;line-height:1.1;}
+#game-title small{display:block;line-height:1.0;margin-top:6px;}
+#game-sub{font-size:13px;color:var(--text-sub);margin:0;}
+#timer-wrap{display:flex;align-items:stretch;border:1.5px solid var(--border-light);border-radius:8px;overflow:hidden;}
+#timer{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;
+  background:var(--panel);padding:8px 10px 6px;text-align:center;flex:8;min-width:0;}
+#pause-btn{font-size:20px;padding:0;border:none;border-left:1.5px solid var(--border-light);
+  border-radius:0;background:var(--panel);cursor:pointer;color:var(--text-sub);
+  flex:2;display:flex;align-items:center;justify-content:center;}
+#pause-btn:hover{background:#eef4fb;color:var(--accent);}
+#progress-caption{font-size:12pt;font-weight:600;margin-bottom:6px;line-height:1.1;}
+#progress-table{border-collapse:collapse;width:100%;}
+#progress-table td{text-align:center;padding:4px 2px;font-size:14px;font-weight:600;
+  color:#b5b3aa;border:1.5px solid var(--border-light);transition:all 0.15s;}
+#progress-table td.done{background:var(--border);color:#fff;}
+
+/* board */
+#board-area{display:flex;flex-direction:column;align-items:center;min-width:0;}
+#board-wrap{position:relative;display:inline-block;line-height:0;}
+#board{
+  display:grid;
+  /* width/height/grid-template-columnsはJS側で設定 */
+  border:3px solid var(--border);
+  border-radius:6px;
+  overflow:hidden;
+  box-sizing:border-box;
+  flex-shrink:0;
+}
+.cell{
+  display:flex;align-items:center;justify-content:center;
+  font-size:clamp(14px,3.5vw,30px);
+  line-height:1;cursor:pointer;user-select:none;
+  background:var(--panel);
+  box-sizing:border-box;
+  position:relative;
+  /* 罫線はJS側で設定 */
+}
+.cell.user{color:var(--text-user);font-weight:500;}
+.cell.conflict{color:var(--text-danger)!important;}
+.cell.selected{background:var(--sel-bg)!important;}
+.cell.peer{background:var(--peer-bg);}
+.cell.same{background:var(--same-bg);}
+.cage-sum{
+  position:absolute;top:2px;left:2px;
+  font-size:clamp(7px,1.4vw,11px);
+  font-weight:700;color:#333;line-height:1;pointer-events:none;z-index:2;
+}
+/* cage SVG: board上に重ねる */
+#cage-svg{
+  position:absolute;top:0;left:0;
+  pointer-events:none;z-index:3;
+  overflow:visible;
+}
+#board.paused .cell{ color:transparent!important; }
+#board.paused .cell-memo{ color:transparent!important; }
+#clear-overlay{
+  position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+  z-index:50;background:rgba(255,255,255,0.88);border-radius:6px;flex-direction:column;
+}
+#clear-overlay.show{display:flex;}
+#clear-title{font-family:Georgia,serif;font-size:clamp(24px,6vw,42px);font-weight:700;
+  color:#27500a;margin:0 0 10px;text-align:center;}
+#clear-time{font-size:15px;font-weight:600;color:var(--text-sub);
+  background:#fff;border:1.5px solid var(--border-light);border-radius:20px;padding:6px 18px;}
+#status-msg{text-align:center;font-size:15px;min-height:24px;margin-top:10px;font-weight:600;}
+#status-msg.fail{color:var(--text-danger);}
+.hidden{display:none!important;}
+
+
+/* pickers */
+#diff-picker-overlay,#picker-overlay{
+  position:fixed;inset:0;background:rgba(40,38,32,0.35);
+  display:none;align-items:center;justify-content:center;z-index:1000;padding:16px;}
+#diff-picker-overlay.show,#picker-overlay.show{display:flex;}
+#diff-picker-box,#picker-box{
+  background:var(--panel);border-radius:16px;padding:20px 18px;
+  box-shadow:0 10px 40px rgba(0,0,0,0.25);max-width:260px;width:100%;}
+#diff-picker-title,#picker-title{text-align:center;font-size:13px;font-weight:600;margin:0 0 14px;color:var(--text-sub);}
+#diff-picker-list{display:flex;flex-direction:column;gap:10px;}
+.diff-pick-btn{width:100%;font-size:16px;font-weight:600;padding:14px 16px;
+  border-radius:10px;text-align:center;border:1.5px solid var(--border-light);background:var(--panel);}
+.diff-pick-btn:hover{background:#eef4fb;border-color:var(--accent);}
+.diff-pick-best{display:block;font-size:11px;font-weight:400;color:var(--text-sub);margin-top:3px;}
+#picker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:8px;}
+.pick-btn{font-size:22px;font-weight:600;padding:0;height:48px;
+  border-radius:10px;border:1.5px solid var(--border-light);background:var(--panel);}
+.pick-btn:hover{background:#eef4fb;border-color:var(--accent);}
+.pick-btn.memo-mode{background:#fce4ec;border-color:#e91e8c;color:#e91e8c;}
+.pick-btn.memo-mode:hover{background:#fce4ec;}
+#picker-memo-toggle{
+  width:100%;font-size:13px;padding:8px;border-radius:10px;
+  margin-bottom:8px;border:1.5px solid var(--border-light);background:var(--panel);
+  color:var(--text-sub);
+}
+#picker-memo-toggle.on{background:#fce4ec;border-color:#e91e8c;color:#e91e8c;font-weight:600;}
+.cell-memo{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  font-size:clamp(14px,3.5vw,20px);
+  font-weight:700;color:#e91e8c;
+  line-height:1;pointer-events:none;
+}
+.pick-clear{width:100%;font-size:13px;padding:8px;border-radius:10px;}
+
+@media(max-width:640px){
+  #screen-game{flex-direction:column;align-items:center;gap:14px;}
+  #side-panel{width:100%;max-width:480px;flex-direction:row;flex-wrap:wrap;}
+  .panel-block{flex:1;min-width:140px;}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="screen-game">
+  <div id="side-panel">
+    <div class="panel-block" id="panel-title-block" style="position:relative;">
+      <h1 id="game-title">キラー数独<small style="font-size:0.5em;font-weight:400;color:var(--text-sub);letter-spacing:0.05em;"> KILLER SUDOKU</small></h1>
+      
+    </div>
+    <div class="panel-block">
+      <button id="brain-btn"><span id="brain-btn-label">脳汁：</span><br><span id="best-record"></span></button>
+      <div style="display:flex;border:1.5px solid var(--border-light);border-radius:8px;overflow:hidden;width:100%;">
+        <button id="undo-btn" style="flex:1;border:none;border-radius:0;border-right:1px solid var(--border-light);font-size:13px;padding:6px 4px;text-align:center;">
+          <span class="btn-icon">↶</span><br><span style="font-size:11px;">戻る</span>
+        </button>
+        <button id="redo-btn" style="flex:1;border:none;border-radius:0;font-size:13px;padding:6px 4px;text-align:center;">
+          <span class="btn-icon">↷</span><br><span style="font-size:11px;">進む</span>
+        </button>
+      </div>
+      <button id="new-btn"><span class="btn-icon">⟳</span> 盤面リセット</button>
+    </div>
+    <div class="panel-block">
+      <div id="timer-wrap">
+        <span id="timer">00:00</span>
+        <button id="pause-btn" title="一時停止"><span class="btn-icon">⏸</span></button>
+      </div>
+    </div>
+    <div class="panel-block">
+      <span id="progress-caption">埋まった数字</span>
+      <table id="progress-table"><tbody id="progress-tbody"></tbody></table>
+    </div>
+  </div>
+
+  <div id="board-area">
+    <div id="board-wrap">
+      <div id="board"></div>
+      <svg id="cage-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="clear-overlay">
+        <p id="clear-title">Congratulations!</p>
+        <span id="clear-time"></span>
+      </div>
+    </div>
+    <div id="status-msg"></div>
+  </div>
+</div>
+</div>
+
+<div id="picker-overlay">
+  <div id="picker-box">
+    <p id="picker-title">数字を選んでください</p>
+    <button id="picker-memo-toggle">📝 メモとして入力</button>
+    <div id="picker-grid"></div>
+    <button class="pick-clear" id="picker-clear">消去する</button>
+    <button class="pick-clear" id="picker-confirm-all" style="margin-top:6px;background:#fff0f5;border-color:#e91e8c;color:#e91e8c;">確定数字変換</button>
+  </div>
+</div>
+<div id="diff-picker-overlay">
+  <div id="diff-picker-box">
+    <p id="diff-picker-title">脳汁を選んでください</p>
+    <div id="diff-picker-list"></div>
+    <button id="reset-record-btn" style="width:100%;margin-top:14px;font-size:12px;color:var(--text-sub);padding:8px;border-radius:8px;border:1px solid var(--border-light);background:var(--panel);">🗑 すべての記録をリセット</button>
+  </div>
+</div>
+
+<div id="reset-modal-overlay" style="position:fixed;inset:0;background:rgba(40,38,32,0.4);display:none;align-items:center;justify-content:center;z-index:2000;padding:16px;">
+  <div style="background:#fff;border-radius:16px;padding:22px 20px;max-width:280px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,0.25);">
+    <p style="text-align:center;font-size:14px;font-weight:600;margin:0 0 18px;color:#2c2c2a;">盤面をどうしますか？</p>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <button id="reset-clear-btn" style="font-size:14px;padding:12px;border-radius:10px;border:1.5px solid #d3d1c7;background:#fff;cursor:pointer;font-family:inherit;">🔄 入力をリセット<br><small style="font-size:11px;color:#5f5e5a;">同じ問題をやり直す</small></button>
+      <button id="reset-new-btn" style="font-size:14px;padding:12px;border-radius:10px;border:1.5px solid #d3d1c7;background:#fff;cursor:pointer;font-family:inherit;">⟳ 新しい問題<br><small style="font-size:11px;color:#5f5e5a;">別の問題を生成する</small></button>
+      <button id="reset-cancel-btn" style="font-size:13px;padding:9px;border-radius:10px;border:1.5px solid #d3d1c7;background:#f4f3ee;cursor:pointer;color:#5f5e5a;font-family:inherit;">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+
+/* ==========================================
+   難易度定義（全て不規則BFSケージ）
+   N=4: 4×4グリッド 数字1〜4 ブロック2×2
+   N=6: 6×6グリッド 数字1〜6 ブロック2×3
+   N=9: 9×9グリッド 数字1〜9 ブロック3×3
+   ケージは不規則形状（隣接セルのBFS拡張）
+   minCage/maxCage = ケージのマス数範囲
+========================================== */
+var DIFF = [
+  {key:'easy',   short:'じわじわ',     label:'小',
+   N:4, boxR:2, boxC:2, minCage:2, maxCage:2, bg:'#faeeda', fg:'#854f0b'},
+  {key:'medium', short:'ひたひた',     label:'中',
+   N:6, boxR:2, boxC:3, minCage:2, maxCage:3, bg:'#faece7', fg:'#993c1d'},
+  {key:'hard',   short:'どばどば',     label:'大',
+   N:9, boxR:3, boxC:3, minCage:2, maxCage:2, bg:'#fcebeb', fg:'#a32d2d'}
+];
+
+var state = {
+  diff:null, N:9,
+  solution:null, cages:null, cellCage:null,
+  board:null,   // 確定入力 (0 or 1-N)
+  memo:null,    // メモ入力 (0 or 1-N, 緑表示)
+  selected:null,
+  memoMode:false,
+  elapsedMs:0, timerStartedAt:null, timerHandle:null,
+  history:[], future:[], paused:false
+};
+
+function $(id){return document.getElementById(id);}
+
+/* ---- storage ---- */
+var SAVE_KEY='killer4_save_v1', BEST_KEY='killer4_best_v1';
+function getBestMs(k){try{return(JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{})[k]||null;}catch(e){return null;}}
+function updateBestMs(k,ms){try{var d=JSON.parse(localStorage.getItem(BEST_KEY)||'{}');if(!d[k]||ms<d[k]){d[k]=ms;localStorage.setItem(BEST_KEY,JSON.stringify(d));return true;}return false;}catch(e){return false;}}
+function renderBestRecord(){var el=$('best-record');if(!el||!state.diff)return;var b=getBestMs(state.diff.key);el.textContent=b?'(最短記録：'+formatTime(b)+')':'(最短記録：--:--)';}
+function saveProgress(){if(!state.diff||!state.board)return;try{localStorage.setItem(SAVE_KEY,JSON.stringify({diffKey:state.diff.key,N:state.N,solution:state.solution,cages:state.cages,cellCage:state.cellCage,board:state.board,memo:state.memo,elapsedMs:currentElapsedMs(),history:state.history}));}catch(e){}}
+function loadProgress(){
+  try{
+    var d=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
+    if(!d||!d.solution||!d.cages||!d.board)return null;
+    // 数値キャスト（JSON復元後の型安全化）
+    for(var r=0;r<d.board.length;r++)
+      for(var c=0;c<d.board[r].length;c++)
+        d.board[r][c]=+d.board[r][c];
+    for(var r=0;r<d.cellCage.length;r++)
+      for(var c=0;c<d.cellCage[r].length;c++)
+        d.cellCage[r][c]=+d.cellCage[r][c];
+    for(var ci=0;ci<d.cages.length;ci++){
+      d.cages[ci].sum=+d.cages[ci].sum;
+      for(var k=0;k<d.cages[ci].cells.length;k++){
+        d.cages[ci].cells[k][0]=+d.cages[ci].cells[k][0];
+        d.cages[ci].cells[k][1]=+d.cages[ci].cells[k][1];
+      }
+    }
+    return d;
+  }catch(e){return null;}
+}
+function clearProgress(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+
+/* ---- timer ---- */
+function formatTime(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;function p(n){return n<10?'0'+n:''+n;}return h>0?p(h)+':'+p(m)+':'+p(sec):p(m)+':'+p(sec);}
+function currentElapsedMs(){return state.elapsedMs+(state.timerStartedAt?Date.now()-state.timerStartedAt:0);}
+function tickTimer(){$('timer').textContent=formatTime(currentElapsedMs());}
+function startTimer(){stopTimer();state.timerStartedAt=Date.now();tickTimer();state.timerHandle=setInterval(tickTimer,1000);}
+function stopTimer(){if(state.timerHandle){clearInterval(state.timerHandle);state.timerHandle=null;}if(state.timerStartedAt){state.elapsedMs+=Date.now()-state.timerStartedAt;state.timerStartedAt=null;}}
+
+/* ---- pause ---- */
+function pauseGame(){if(state.paused)return;state.paused=true;stopTimer();$('board').classList.add('paused');$('pause-btn').innerHTML='<span style="font-size:20px">▶</span>';$('pause-btn').title='再開';}
+function resumePause(){if(!state.paused)return;state.paused=false;startTimer();$('board').classList.remove('paused');$('pause-btn').innerHTML='<span class="btn-icon">⏸</span>';$('pause-btn').title='一時停止';}
+function togglePause(){if(state.paused)resumePause();else pauseGame();}
+
+/* ==========================================
+   汎用ソルバー（グリッドサイズ・ブロックサイズ可変）
+========================================== */
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+
+function isValidCell(g,r,c,v,N,boxR,boxC){
+  for(var i=0;i<N;i++){if(g[r][i]===v||g[i][c]===v)return false;}
+  var br=Math.floor(r/boxR)*boxR,bc=Math.floor(c/boxC)*boxC;
+  for(var i=0;i<boxR;i++)for(var j=0;j<boxC;j++)if(g[br+i][bc+j]===v)return false;
+  return true;
+}
+
+function fillGrid(g,N,boxR,boxC){
+  for(var pos=0;pos<N*N;pos++){
+    var r=Math.floor(pos/N),c=pos%N;
+    if(g[r][c]!==0)continue;
+    var nums=[];for(var k=1;k<=N;k++)nums.push(k);shuffle(nums);
+    for(var k=0;k<nums.length;k++){
+      if(isValidCell(g,r,c,nums[k],N,boxR,boxC)){
+        g[r][c]=nums[k];
+        if(fillGrid(g,N,boxR,boxC))return true;
+        g[r][c]=0;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+
+function makeSolution(N,boxR,boxC){
+  var g=[];for(var i=0;i<N;i++)g.push(new Array(N).fill(0));
+  fillGrid(g,N,boxR,boxC);return g;
+}
+
+/* ==========================================
+   ケージ生成（全難易度：不規則BFS形状）
+   ・隣接セルをBFSで拡張
+   ・同一ケージ内の数字重複を防止
+   ・ケージサイズはdiffのminCage〜maxCageで制御
+========================================== */
+function generateCages(solution,diff){
+  var N=diff.N, cages=[], cellCage=[];
+  for(var i=0;i<N;i++)cellCage.push(new Array(N).fill(-1));
+
+  var allCells=[];
+  for(var r=0;r<N;r++)for(var c=0;c<N;c++)allCells.push([r,c]);
+  shuffle(allCells);
+  var DIRS=[[-1,0],[1,0],[0,-1],[0,1]];
+
+  for(var ci=0;ci<allCells.length;ci++){
+    var sr=allCells[ci][0],sc=allCells[ci][1];
+    if(cellCage[sr][sc]!==-1)continue;
+    var target=diff.minCage+Math.floor(Math.random()*(diff.maxCage-diff.minCage+1));
+    var cells=[[sr,sc]];
+    var usedVals={};usedVals[solution[sr][sc]]=true;
+    var inCage={};inCage[sr+','+sc]=true;
+
+    for(var attempt=0;cells.length<target&&attempt<80;attempt++){
+      var cands=[];
+      for(var k=0;k<cells.length;k++){
+        var cr=cells[k][0],cc=cells[k][1];
+        for(var d=0;d<4;d++){
+          var nr=cr+DIRS[d][0],nc=cc+DIRS[d][1];
+          if(nr>=0&&nr<N&&nc>=0&&nc<N&&cellCage[nr][nc]===-1&&!inCage[nr+','+nc]&&!usedVals[solution[nr][nc]])
+            cands.push([nr,nc]);
+        }
+      }
+      if(!cands.length)break;
+      shuffle(cands);
+      var nxt=cands[0];
+      cells.push(nxt);usedVals[solution[nxt[0]][nxt[1]]]=true;inCage[nxt[0]+','+nxt[1]]=true;
+    }
+    var sum=0;
+    for(var k=0;k<cells.length;k++){sum+=solution[cells[k][0]][cells[k][1]];cellCage[cells[k][0]][cells[k][1]]=cages.length;}
+    cages.push({id:cages.length,cells:cells,sum:sum});
+  }
+
+  // 1マスケージを隣接ケージに吸収（1マスの解答入力を禁止）
+  var changed=true;
+  while(changed){
+    changed=false;
+    for(var ci=0;ci<cages.length;ci++){
+      if(cages[ci].cells.length===1){
+        var r=cages[ci].cells[0][0],c=cages[ci].cells[0][1];
+        var absorbed=false;
+        for(var d=0;d<4;d++){
+          var nr=r+DIRS[d][0],nc=c+DIRS[d][1];
+          if(nr>=0&&nr<N&&nc>=0&&nc<N&&cellCage[nr][nc]!==ci){
+            var tid=cellCage[nr][nc];
+            // 吸収先ケージに同じ値がないか確認
+            var tval=solution[r][c], dup=false;
+            for(var k=0;k<cages[tid].cells.length;k++){
+              if(solution[cages[tid].cells[k][0]][cages[tid].cells[k][1]]===tval){dup=true;break;}
+            }
+            if(!dup){
+              cages[tid].cells.push([r,c]);
+              cages[tid].sum+=solution[r][c];
+              cellCage[r][c]=tid;
+              cages[ci].cells=[];
+              absorbed=true;changed=true;break;
+            }
+          }
+        }
+        if(!absorbed&&cages[ci].cells.length===1){
+          // どうしても吸収できない場合はそのまま（稀なケース）
+        }
+      }
+    }
+  }
+  // 空ケージを除去してIDを振り直す
+  var newCages=[], remap={};
+  for(var ci=0;ci<cages.length;ci++){
+    if(cages[ci].cells.length>0){remap[ci]=newCages.length;newCages.push(cages[ci]);}
+  }
+  for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+    if(remap[cellCage[r][c]]!==undefined)cellCage[r][c]=remap[cellCage[r][c]];
+  }
+  for(var ci=0;ci<newCages.length;ci++)newCages[ci].id=ci;
+
+  return {cages:newCages,cellCage:cellCage};
+}
+
+/* ==========================================
+   唯一解チェック（キラー数独用バックトラッキング）
+   解が2個見つかった時点で打ち切り
+========================================== */
+function countSolutionsKiller(cages,cellCage,N,boxR,boxC,limit){
+  var g=[];
+  for(var i=0;i<N;i++)g.push(new Array(N).fill(0));
+  var count=0;
+
+  // ケージの残りセルリストと残余合計を管理
+  function getConstraints(r,c,v){
+    // 行・列・ブロックに重複がないか
+    for(var i=0;i<N;i++){
+      if(i!==c&&g[r][i]===v)return false;
+      if(i!==r&&g[i][c]===v)return false;
+    }
+    var br=Math.floor(r/boxR)*boxR,bc=Math.floor(c/boxC)*boxC;
+    for(var i=0;i<boxR;i++)for(var j=0;j<boxC;j++){
+      if((br+i!==r||bc+j!==c)&&g[br+i][bc+j]===v)return false;
+    }
+    // ケージ内重複チェック
+    var cid=cellCage[r][c];
+    var cage=cages[cid];
+    var csum=0,cempty=0;
+    for(var k=0;k<cage.cells.length;k++){
+      var cv=g[cage.cells[k][0]][cage.cells[k][1]];
+      if(cv===0)cempty++;
+      else{if(cv===v&&!(cage.cells[k][0]===r&&cage.cells[k][1]===c))return false;csum+=cv;}
+    }
+    // この後vを置くと残りcempty-1マス：合計がcage.sumを超えるか不足するか
+    csum+=v;
+    if(csum>cage.sum)return false;
+    if(cempty===1&&csum!==cage.sum)return false; // 最後のセルなら一致必須
+    return true;
+  }
+
+  function solve(pos){
+    if(count>=limit)return;
+    if(pos===N*N){count++;return;}
+    var r=Math.floor(pos/N),c=pos%N;
+    var nums=[];for(var k=1;k<=N;k++)nums.push(k);
+    for(var k=0;k<nums.length;k++){
+      if(count>=limit)return;
+      if(getConstraints(r,c,nums[k])){
+        g[r][c]=nums[k];
+        solve(pos+1);
+        g[r][c]=0;
+      }
+    }
+  }
+  solve(0);
+  return count;
+}
+
+/* ==========================================
+   問題生成
+   N<=6: 唯一解チェックあり（軽いので問題なし）
+   N=9 : 唯一解チェック省略（重すぎるため省略）
+========================================== */
+function makePuzzle(diff){
+  if(diff.N<=6){
+    for(var attempt=0;attempt<10;attempt++){
+      var sol=makeSolution(diff.N,diff.boxR,diff.boxC);
+      var cd=generateCages(sol,diff);
+      var cnt=countSolutionsKiller(cd.cages,cd.cellCage,diff.N,diff.boxR,diff.boxC,2);
+      if(cnt===1)return {solution:sol,cages:cd.cages,cellCage:cd.cellCage};
+    }
+  }
+  var sol=makeSolution(diff.N,diff.boxR,diff.boxC);
+  var cd=generateCages(sol,diff);
+  return {solution:sol,cages:cd.cages,cellCage:cd.cellCage};
+}
+
+/* ==========================================
+   共通サイズ計算（全難易度でcellPxを統一）
+   N=9基準のcellPxを使い、全難易度で同じ見た目サイズにする
+========================================== */
+function getBoardSize(N){
+  var maxW=Math.min(window.innerWidth*0.68, 486);
+  // N=9基準のcellPxで固定（全難易度で同一セルサイズ）
+  var cellPx=Math.floor(maxW/9);
+  var boardPx=cellPx*N;  // 盤面はN×cellPx（4×4なら小さく、9×9なら大きい）
+  return {boardPx:boardPx, cellPx:cellPx};
+}
+
+/* ==========================================
+   盤面描画
+========================================== */
+function renderBoard(){
+  var board=$('board');
+  board.innerHTML='';
+  var diff=state.diff, N=state.N;
+  var boxR=diff.boxR, boxC=diff.boxC;
+
+  var sz=getBoardSize(N);
+  var boardPx=sz.boardPx, cellPx=sz.cellPx;
+  var fontSize=Math.max(12, Math.round(cellPx*0.5));
+  var sumFontSize=Math.max(7, Math.round(cellPx*0.22));
+
+  // boardサイズをJSで明示設定（N問わず同じ物理サイズ）
+  board.style.width=boardPx+'px';
+  board.style.height=boardPx+'px';
+  board.style.gridTemplateColumns='repeat('+N+',1fr)';
+  board.style.fontSize=fontSize+'px';
+
+  // board-areaのtopをサイドパネルのボタン先頭に揃える（レイアウト確定後）
+  var boardArea=$('board-area');
+  if(boardArea){
+    requestAnimationFrame(function(){
+      var titleBlock=$('panel-title-block');
+      var offset=titleBlock ? titleBlock.offsetHeight+20 : 0;
+      boardArea.style.paddingTop=offset+'px';
+    });
+  }
+
+  var sel=state.selected;
+  var selVal=sel?state.board[sel[0]][sel[1]]:0;
+
+  for(var r=0;r<N;r++){
+    for(var c=0;c<N;c++){
+      var cell=document.createElement('div');
+      cell.className='cell';
+      cell.style.width=cellPx+'px';
+      cell.style.height=cellPx+'px';
+      var v=state.board[r][c];
+      var cageId=state.cellCage[r][c];
+      var isSelected=sel&&sel[0]===r&&sel[1]===c;
+      var isPeer=sel&&!isSelected&&(sel[0]===r||sel[1]===c||
+        (Math.floor(sel[0]/boxR)===Math.floor(r/boxR)&&Math.floor(sel[1]/boxC)===Math.floor(c/boxC)));
+      var isSameNum=selVal!==0&&v===selVal&&!isSelected;
+
+      if(v!==0)cell.classList.add('user');
+      if(isSelected)cell.classList.add('selected');
+      else if(isSameNum)cell.classList.add('same');
+      else if(isPeer)cell.classList.add('peer');
+
+      // 衝突チェック
+      if(v!==0){
+        var conflict=false;
+        for(var i=0;i<N;i++){if(i!==c&&state.board[r][i]===v)conflict=true;if(i!==r&&state.board[i][c]===v)conflict=true;}
+        var br=Math.floor(r/boxR)*boxR,bc2=Math.floor(c/boxC)*boxC;
+        for(var i=0;i<boxR&&!conflict;i++)for(var j=0;j<boxC;j++){if((br+i!==r||bc2+j!==c)&&state.board[br+i][bc2+j]===v){conflict=true;break;}}
+        var cg=state.cages[cageId];
+        for(var k=0;k<cg.cells.length&&!conflict;k++){var cr=cg.cells[k][0],cc2=cg.cells[k][1];if((cr!==r||cc2!==c)&&state.board[cr][cc2]===v)conflict=true;}
+        if(conflict)cell.classList.add('conflict');
+      }
+
+      // ブロック境界罫線
+      var bT='1px solid #c8c6bc',bL='1px solid #c8c6bc',bB='1px solid #c8c6bc',bR='1px solid #c8c6bc';
+      if(r===0)bT='none'; else if(r%boxR===0)bT='2.5px solid var(--border)';
+      if(c===0)bL='none'; else if(c%boxC===0)bL='2.5px solid var(--border)';
+      if(r===N-1)bB='none';
+      if(c===N-1)bR='none';
+      cell.style.borderTop=bT;cell.style.borderLeft=bL;cell.style.borderBottom=bB;cell.style.borderRight=bR;
+
+      // ケージ合計ラベル（左上セル）
+      var cage=state.cages[cageId];
+      var topR=N,topC=N;
+      for(var k=0;k<cage.cells.length;k++){var cr=cage.cells[k][0],cc2=cage.cells[k][1];if(cr<topR||(cr===topR&&cc2<topC)){topR=cr;topC=cc2;}}
+      if(r===topR&&c===topC){
+        var lbl=document.createElement('span');lbl.className='cage-sum';
+        lbl.style.fontSize=sumFontSize+'px';
+        lbl.textContent=cage.sum;cell.appendChild(lbl);
+      }
+
+      if(v!==0)cell.appendChild(document.createTextNode(v));
+
+      // メモ表示（緑の小さい数字、確定値がない場合のみ）
+      if(v===0 && state.memo && state.memo[r][c]!==0){
+        var memoSpan=document.createElement('span');
+        memoSpan.className='cell-memo';
+        memoSpan.textContent=state.memo[r][c];
+        cell.appendChild(memoSpan);
+      }
+
+      cell.onclick=function(rr,cc){return function(){handleCellClick(rr,cc);};}(r,c);
+      board.appendChild(cell);
+    }
+  }
+}
+
+/* ==========================================
+   SVGケージ点線（初期化時のみ描画）
+========================================== */
+function drawCageSvg(){
+  var svg=$('cage-svg');
+  svg.innerHTML='';
+  var N=state.N;
+  var sz=getBoardSize(N);
+  var W=sz.boardPx;
+  var cw=sz.cellPx;
+  svg.setAttribute('viewBox','0 0 '+W+' '+W);
+  svg.setAttribute('width',W);
+  svg.setAttribute('height',W);
+  var M=3;
+  var DIRS=[[-1,0],[1,0],[0,-1],[0,1]];
+  var edgeFn=[
+    function(r,c){return [c*cw+M,r*cw+M,(c+1)*cw-M,r*cw+M];},
+    function(r,c){return [c*cw+M,(r+1)*cw-M,(c+1)*cw-M,(r+1)*cw-M];},
+    function(r,c){return [c*cw+M,r*cw+M,c*cw+M,(r+1)*cw-M];},
+    function(r,c){return [(c+1)*cw-M,r*cw+M,(c+1)*cw-M,(r+1)*cw-M];}
+  ];
+  for(var ci=0;ci<state.cages.length;ci++){
+    var cage=state.cages[ci];
+    var cs={};for(var k=0;k<cage.cells.length;k++)cs[cage.cells[k][0]+','+cage.cells[k][1]]=true;
+    for(var k=0;k<cage.cells.length;k++){
+      var r=cage.cells[k][0],c=cage.cells[k][1];
+      for(var d=0;d<4;d++){
+        var nr=r+DIRS[d][0],nc=c+DIRS[d][1];
+        if((nr<0||nr>=N||nc<0||nc>=N)||!cs[nr+','+nc]){
+          var xy=edgeFn[d](r,c);
+          var line=document.createElementNS('http://www.w3.org/2000/svg','line');
+          line.setAttribute('x1',xy[0]);line.setAttribute('y1',xy[1]);
+          line.setAttribute('x2',xy[2]);line.setAttribute('y2',xy[3]);
+          line.setAttribute('stroke','#666');line.setAttribute('stroke-width','1.5');
+          line.setAttribute('stroke-dasharray','3,2');
+          svg.appendChild(line);
+        }
+      }
+    }
+  }
+}
+
+/* ==========================================
+   ゲーム制御
+========================================== */
+function startGame(diff){
+  state.diff=diff; state.N=diff.N;
+  resetUI(diff);
+
+  // ローディング表示（生成中にUIをブロックしない）
+  var board=$('board');
+  var sz=getBoardSize(diff.N);
+  board.style.width=sz.boardPx+'px';
+  board.style.height=sz.boardPx+'px';
+  board.style.gridTemplateColumns='repeat('+diff.N+',1fr)';
+  board.innerHTML='<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:center;height:'+sz.boardPx+'px;font-size:14px;color:var(--text-sub);">問題を生成中...</div>';
+  $('cage-svg').innerHTML='';
+
+  setTimeout(function(){
+    var puz=makePuzzle(diff);
+    state.solution=puz.solution;
+    state.cages=puz.cages; state.cellCage=puz.cellCage;
+    state.board=[];state.memo=[];
+    for(var i=0;i<diff.N;i++){
+      state.board.push(new Array(diff.N).fill(0));
+      state.memo.push(new Array(diff.N).fill(0));
+    }
+    state.selected=null;state.elapsedMs=0;state.timerStartedAt=null;state.history=[];state.future=[];state.paused=false;state.memoMode=false;
+    renderBoard();requestAnimationFrame(drawCageSvg);
+    renderProgress();startTimer();renderBestRecord();saveProgress();updateUndoButton();
+  }, 30);
+}
+
+function resumeGame(data){
+  var diff=DIFF.filter(function(d){return d.key===data.diffKey;})[0]||DIFF[0];
+  state.diff=diff; state.N=data.N||diff.N;
+  var N=state.N;
+  state.solution=data.solution;state.cages=data.cages;state.cellCage=data.cellCage;
+  state.board=data.board;
+  // memo復元（古いデータにはない場合は空で初期化）
+  if(data.memo){state.memo=data.memo;}
+  else{state.memo=[];for(var i=0;i<N;i++)state.memo.push(new Array(N).fill(0));}
+  state.selected=null;
+  state.elapsedMs=data.elapsedMs||0;state.timerStartedAt=null;
+  state.history=data.history||[];state.future=[];state.paused=false;state.memoMode=false;
+  resetUI(diff);
+  renderBoard();requestAnimationFrame(drawCageSvg);
+  renderProgress();startTimer();renderBestRecord();updateUndoButton();checkComplete();
+}
+
+function resetUI(diff){
+  $('board').classList.remove('paused');
+  $('pause-btn').innerHTML='<span class="btn-icon">⏸</span>';$('pause-btn').title='一時停止';
+  $('brain-btn-label').textContent='脳汁：'+diff.short;
+  $('status-msg').textContent='';$('status-msg').className='';
+  $('clear-overlay').classList.remove('show');
+  closePicker();closeDiffPicker();
+}
+
+/* ==========================================
+   入力
+========================================== */
+var lastClick={r:-1,c:-1,t:0};
+function handleCellClick(r,c){
+  if(state.paused)return;
+  var now=Date.now();
+  var dbl=(lastClick.r===r&&lastClick.c===c&&(now-lastClick.t)<350);
+  lastClick={r:-1,c:-1,t:0};
+  if(!dbl)lastClick={r:r,c:c,t:now};
+  state.selected=[r,c];
+  renderBoard();
+  if(state.board[r][c]!==0&&!dbl){closePicker();return;}
+  openPicker();
+}
+
+function openPicker(){
+  var grid=$('picker-grid');grid.innerHTML='';
+  var N=state.N;
+  var cols=N<=4?2:3;
+  grid.style.gridTemplateColumns='repeat('+cols+',1fr)';
+  for(var n=1;n<=N;n++){
+    var btn=document.createElement('button');
+    btn.className='pick-btn'+(state.memoMode?' memo-mode':'');
+    btn.textContent=n;
+    btn.onclick=function(num){return function(){placeNumber(num);};}(n);
+    grid.appendChild(btn);
+  }
+  // メモトグルボタンの状態を反映
+  var tog=$('picker-memo-toggle');
+  tog.className=state.memoMode?'on':'';
+  tog.textContent=state.memoMode?'📝 メモとして入力(解除)':'📝 メモとして入力';
+  $('picker-overlay').classList.add('show');
+}
+function closePicker(){$('picker-overlay').classList.remove('show');}
+$('picker-memo-toggle').onclick=function(){
+  state.memoMode=!state.memoMode;
+  var tog=$('picker-memo-toggle');
+  tog.className=state.memoMode?'on':'';
+  tog.textContent=state.memoMode?'📝 メモとして入力(解除)':'📝 メモとして入力';
+  var btns=$('picker-grid').querySelectorAll('.pick-btn');
+  for(var i=0;i<btns.length;i++) btns[i].className='pick-btn'+(state.memoMode?' memo-mode':'');
+};
+$('picker-confirm-all').onclick=function(){
+  if(!state.memo)return;
+  var N=state.N, changed=false;
+  var snap={type:'confirmAll',prevBoard:[],prevMemo:[]};
+  for(var r=0;r<N;r++){snap.prevBoard.push(state.board[r].slice());snap.prevMemo.push(state.memo[r].slice());}
+  for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+    if(state.memo[r][c]!==0&&state.board[r][c]===0){
+      state.board[r][c]=state.memo[r][c];state.memo[r][c]=0;changed=true;
+    }
+  }
+  if(!changed)return;
+  state.history.push(snap);if(state.history.length>200)state.history.shift();
+  closePicker();renderBoard();renderProgress();updateUndoButton();saveProgress();checkComplete();
+};
+$('picker-clear').onclick=function(){
+  if(!state.selected)return;
+  var r=state.selected[0],c=state.selected[1];
+  var prevB=state.board[r][c], prevM=state.memo?state.memo[r][c]:0;
+  if(prevB===0&&prevM===0){closePicker();return;}
+  state.history.push({r:r,c:c,prevBoard:prevB,prevMemo:prevM,isMemo:false});
+  if(state.history.length>200)state.history.shift();
+  state.board[r][c]=0;
+  if(state.memo)state.memo[r][c]=0;
+  closePicker();
+  renderBoard();renderProgress();updateUndoButton();saveProgress();
+};
+$('picker-overlay').onclick=function(e){if(e.target.id==='picker-overlay')closePicker();};
+
+function placeNumber(n){
+  if(!state.selected)return;
+  var r=state.selected[0],c=state.selected[1];
+  if(state.memoMode){
+    // メモモード：memo配列に書き込み、boardの確定値は消去
+    var prevB=state.board[r][c], prevM=state.memo[r][c];
+    if(prevM===n&&prevB===0){closePicker();return;}
+    state.history.push({r:r,c:c,prevBoard:prevB,prevMemo:prevM,isMemo:true});
+    if(state.history.length>200)state.history.shift();
+    state.future=[];
+    state.board[r][c]=0;   // 確定値を消してメモに切り替え
+    state.memo[r][c]=n;
+  } else {
+    // 通常モード：board確定入力、メモは消去
+    var prevB=state.board[r][c], prevM=state.memo[r][c];
+    if(prevB===n&&prevM===0){closePicker();return;}
+    state.history.push({r:r,c:c,prevBoard:prevB,prevMemo:prevM,isMemo:false});
+    if(state.history.length>200)state.history.shift();
+    state.future=[];
+    state.board[r][c]=n;
+    state.memo[r][c]=0; // 確定入力したらメモを消去
+  }
+  closePicker();
+  renderBoard();
+  renderProgress();
+  updateUndoButton();
+  saveProgress();
+  if(!state.memoMode) checkComplete();
+}
+
+function undo(){
+  if(!state.history.length)return;
+  var last=state.history.pop();
+  if(last.type==='confirmAll'){
+    state.future.push({type:'confirmAll',prevBoard:state.board.map(function(r){return r.slice();}),prevMemo:state.memo.map(function(r){return r.slice();})});
+    for(var r=0;r<state.N;r++){state.board[r]=last.prevBoard[r].slice();state.memo[r]=last.prevMemo[r].slice();}
+  } else {
+    state.future.push({r:last.r,c:last.c,prevBoard:state.board[last.r][last.c],prevMemo:state.memo?state.memo[last.r][last.c]:0});
+    state.board[last.r][last.c]=last.prevBoard!==undefined?last.prevBoard:(last.prev||0);
+    if(state.memo&&last.prevMemo!==undefined)state.memo[last.r][last.c]=last.prevMemo;
+  }
+  state.selected=last.r!==undefined?[last.r,last.c]:state.selected;
+  $('clear-overlay').classList.remove('show');
+  if(!state.timerHandle)startTimer();
+  renderBoard();renderProgress();updateUndoButton();saveProgress();checkComplete();
+}
+function redo(){
+  if(!state.future.length)return;
+  var next=state.future.pop();
+  if(next.type==='confirmAll'){
+    state.history.push({type:'confirmAll',prevBoard:state.board.map(function(r){return r.slice();}),prevMemo:state.memo.map(function(r){return r.slice();})});
+    for(var r=0;r<state.N;r++){state.board[r]=next.prevBoard[r].slice();state.memo[r]=next.prevMemo[r].slice();}
+  } else {
+    state.history.push({r:next.r,c:next.c,prevBoard:state.board[next.r][next.c],prevMemo:state.memo?state.memo[next.r][next.c]:0});
+    state.board[next.r][next.c]=next.prevBoard!==undefined?next.prevBoard:0;
+    if(state.memo&&next.prevMemo!==undefined)state.memo[next.r][next.c]=next.prevMemo;
+  }
+  state.selected=next.r!==undefined?[next.r,next.c]:state.selected;
+  $('clear-overlay').classList.remove('show');
+  if(!state.timerHandle)startTimer();
+  renderBoard();renderProgress();updateUndoButton();saveProgress();checkComplete();
+}
+function updateUndoButton(){
+  var b=$('undo-btn');if(b)b.disabled=!state.history.length;
+  var rb=$('redo-btn');if(rb)rb.disabled=!state.future.length;
+}
+
+function renderProgress(){
+  var tbody=$('progress-tbody');tbody.innerHTML='';
+  var N=state.N;
+  var counts=new Array(N+1).fill(0);
+  for(var r=0;r<N;r++)for(var c=0;c<N;c++)if(state.board[r][c])counts[state.board[r][c]]++;
+  var cols=3, rows=Math.ceil(N/cols);
+  for(var row=0;row<rows;row++){
+    var tr=document.createElement('tr');
+    for(var col=0;col<cols;col++){
+      var n=row*cols+col+1;
+      var td=document.createElement('td');
+      if(n<=N){if(counts[n]>=N)td.className='done';td.textContent=n;}
+      else{td.style.border='none';}
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+
+/* ==========================================
+   クリア判定（solution比較ではなくルール充足チェック）
+   ・各行に1〜Nがすべて1回ずつ
+   ・各列に1〜Nがすべて1回ずつ
+   ・各ブロックに1〜Nがすべて1回ずつ
+   ・各ケージの合計が正しい（かつケージ内重複なし）
+========================================== */
+function checkComplete(){
+  var N=state.N, diff=state.diff;
+  var boxR=diff.boxR, boxC=diff.boxC;
+
+  // 全マス埋まっているか
+  for(var r=0;r<N;r++)for(var c=0;c<N;c++)if(state.board[r][c]===0)return;
+
+  var correct=true;
+
+  // 行チェック
+  for(var r=0;r<N&&correct;r++){
+    var seen=new Array(N+1).fill(false);
+    for(var c=0;c<N;c++){
+      var v=state.board[r][c];
+      if(v<1||v>N||seen[v]){correct=false;break;}
+      seen[v]=true;
+    }
+  }
+
+  // 列チェック
+  for(var c=0;c<N&&correct;c++){
+    var seen=new Array(N+1).fill(false);
+    for(var r=0;r<N;r++){
+      var v=state.board[r][c];
+      if(v<1||v>N||seen[v]){correct=false;break;}
+      seen[v]=true;
+    }
+  }
+
+  // ブロックチェック
+  for(var br=0;br<N&&correct;br+=boxR){
+    for(var bc=0;bc<N&&correct;bc+=boxC){
+      var seen=new Array(N+1).fill(false);
+      for(var i=0;i<boxR&&correct;i++){
+        for(var j=0;j<boxC;j++){
+          var v=state.board[br+i][bc+j];
+          if(v<1||v>N||seen[v]){correct=false;break;}
+          seen[v]=true;
+        }
+      }
+    }
+  }
+
+  // ケージチェック（合計一致＋重複なし）
+  for(var ci=0;ci<state.cages.length&&correct;ci++){
+    var cage=state.cages[ci];
+    var sum=0, cageSeen=new Array(N+1).fill(false);
+    for(var k=0;k<cage.cells.length;k++){
+      var v=+state.board[+cage.cells[k][0]][+cage.cells[k][1]];
+      if(v<1||v>N||cageSeen[v]){correct=false;break;}
+      cageSeen[v]=true;
+      sum+=v;
+    }
+    if(correct&&sum!==+cage.sum)correct=false;
+  }
+
+  var msg=$('status-msg');
+  if(correct){
+    msg.textContent='';msg.className='';
+    stopTimer();tickTimer();
+    var elapsed=currentElapsedMs();
+    updateBestMs(state.diff.key,elapsed);renderBestRecord();
+    $('clear-time').textContent='経過時間: '+formatTime(elapsed);
+    $('clear-overlay').classList.add('show');
+    clearProgress();
+  } else {
+    msg.textContent='数字が埋まりましたが、誤りがあります。赤字のマスを確認してください。';
+    msg.className='fail';
+  }
+}
+
+/* ==========================================
+   難易度ピッカー
+========================================== */
+function openDiffPicker(){
+  closePicker();
+  var list=$('diff-picker-list');list.innerHTML='';
+  // 小・中・大の順で表示
+  DIFF.forEach(function(d){
+    var btn=document.createElement('button');btn.className='diff-pick-btn';
+    var best=getBestMs(d.key);
+    btn.innerHTML=d.short+'<span class="diff-pick-best">最短 '+(best?formatTime(best):'--:--')+'</span>';
+    btn.style.borderLeftWidth='4px';btn.style.borderLeftColor=d.fg;
+    btn.onclick=function(diff){return function(){closeDiffPicker();startGame(diff);};}(d);
+    list.appendChild(btn);
+  });
+  $('diff-picker-overlay').classList.add('show');
+}
+function closeDiffPicker(){$('diff-picker-overlay').classList.remove('show');}
+$('diff-picker-overlay').onclick=function(e){if(e.target.id==='diff-picker-overlay')closeDiffPicker();};
+$('reset-record-btn').onclick=function(){
+  if(!confirm('すべての最短記録をリセットしますか？'))return;
+  try{localStorage.removeItem(BEST_KEY);}catch(e){}
+  openDiffPicker();renderBestRecord();
+};
+$('brain-btn').onclick=openDiffPicker;
+$('new-btn').onclick=function(){ openResetModal(); };
+$('undo-btn').onclick=undo;
+$('redo-btn').onclick=redo;
+$('pause-btn').onclick=togglePause;
+
+/* ---- 盤面リセットモーダル ---- */
+function openResetModal(){ $('reset-modal-overlay').style.display='flex'; }
+function closeResetModal(){ $('reset-modal-overlay').style.display='none'; }
+$('reset-clear-btn').onclick=function(){
+  var N=state.N;
+  for(var r=0;r<N;r++) for(var c=0;c<N;c++){state.board[r][c]=0;if(state.memo)state.memo[r][c]=0;}
+  state.history=[];state.future=[];
+  closeResetModal();
+  renderBoard();renderProgress();updateUndoButton();saveProgress();
+  $('status-msg').textContent='';$('status-msg').className='';
+  $('clear-overlay').classList.remove('show');
+};
+$('reset-new-btn').onclick=function(){ closeResetModal(); startGame(state.diff); };
+$('reset-cancel-btn').onclick=closeResetModal;
+$('reset-modal-overlay').onclick=function(e){ if(e.target.id==='reset-modal-overlay') closeResetModal(); };
+
+
+window.addEventListener('beforeunload',function(){saveProgress();});
+window.addEventListener('resize',function(){if(state.cages){renderBoard();requestAnimationFrame(drawCageSvg);}});
+
+/* ==========================================
+   起動
+========================================== */
+(function init(){
+  var saved=loadProgress();
+  if(saved){resumeGame(saved);}else{startGame(DIFF[0]);}
+})();
+
+})();
+</script>
+</body>
+</html>
