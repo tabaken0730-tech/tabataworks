@@ -501,7 +501,7 @@
     });
   }
 
-  // ★「お問合せ内容」チェックボックスの必須チェック
+  // 「お問合せ内容」チェックボックスの必須チェック ＋ GASへ裏側送信して thanks.html へ移動
   const contactForm = document.getElementById('contact-form');
   if (contactForm) {
     contactForm.addEventListener('submit', function(e) {
@@ -513,7 +513,37 @@
         if (categoryGroup) {
           categoryGroup.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
+        return;
       }
+
+      e.preventDefault();
+      const submitBtn = document.getElementById('submit-btn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '送信中...';
+      }
+
+      const formData = new URLSearchParams();
+      const rawData = new FormData(contactForm);
+      for (const [key, value] of rawData.entries()) {
+        formData.append(key, value);
+      }
+
+      fetch(contactForm.action, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: formData
+      })
+      .then(() => {
+        window.location.href = 'https://tabataworks.com/thanks.html';
+      })
+      .catch(() => {
+        alert('送信中にエラーが発生しました。時間をおいて再度お試しください。');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '送信する';
+        }
+      });
     });
   }
 </script>
