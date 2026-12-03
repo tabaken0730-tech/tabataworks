@@ -499,7 +499,7 @@
     });
   }
 
-// ★「お問合せ内容」チェックボックスの必須チェック ＋ ファイル同梱で裏側送信して thanks.html へ移動
+  // ★「お問合せ内容」チェックボックスの必須チェック ＋ ファイル同梱で裏側送信して thanks.html へ移動
   const contactForm = document.getElementById('contact-form');
   if (contactForm) {
     contactForm.addEventListener('submit', async function(e) {
@@ -522,21 +522,23 @@
       }
 
       try {
-        const formData = new URLSearchParams();
         const rawData = new FormData(contactForm);
-
-        for (const [key, value] of rawData.entries()) {
-          if (typeof value !== 'object') {
-            formData.append(key, value);
-          }
-        }
+        const categories = rawData.getAll('お問合せ内容');
+        const payload = {
+          'お問合せ内容': categories,
+          'お名前': String(rawData.get('お名前') || ''),
+          '貴社名・団体名': String(rawData.get('貴社名・団体名') || ''),
+          'email': String(rawData.get('email') || ''),
+          '電話番号': String(rawData.get('電話番号') || ''),
+          'お問い合わせ詳細': String(rawData.get('お問い合わせ詳細') || '')
+        };
 
         const fileInput = document.getElementById('field-file');
         const file = fileInput && fileInput.files ? fileInput.files[0] : null;
 
         if (file) {
-          if (file.size > 15 * 1024 * 1024) {
-            alert('ファイルサイズが大きすぎます（15MB以下にしてください）。');
+          if (file.size > 10 * 1024 * 1024) {
+            alert('ファイルサイズが大きすぎます（10MB以下にしてください）。');
             if (submitBtn) {
               submitBtn.disabled = false;
               submitBtn.textContent = '送信する';
@@ -547,25 +549,27 @@
           const base64Data = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {
-              const result = reader.result.split(',')[1] || '';
+              const result = String(reader.result || '').split(',')[1] || '';
               resolve(result);
             };
             reader.onerror = reject;
             reader.readAsDataURL(file);
           });
 
-          formData.append('fileName', file.name);
-          formData.append('fileMimeType', file.type || 'application/octet-stream');
-          formData.append('fileBase64', base64Data);
+          payload.fileName = file.name;
+          payload.fileMimeType = file.type || 'application/octet-stream';
+          payload.fileBase64 = base64Data;
         }
 
         await fetch(contactForm.action, {
           method: 'POST',
           mode: 'no-cors',
-          body: formData
+          body: JSON.stringify(payload)
         });
 
-        window.location.href = 'https://tabataworks.com/thanks.html';
+        setTimeout(() => {
+          window.location.href = 'https://tabataworks.com/thanks.html';
+        }, 300);
       } catch (err) {
         alert('送信中にエラーが発生しました。時間をおいて再度お試しください。');
         if (submitBtn) {
