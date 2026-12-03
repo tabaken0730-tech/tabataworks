@@ -417,11 +417,9 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">見本の添付（任意）</label>
-        <span class="form-subtext">参考データや画像ファイルを添付する場合は、専用フォーム（Googleフォーム）をご利用ください。</span>
-        <a href="https://docs.google.com/forms/d/1CJJ_EC5YurBC24RUlQwufx2Y-9sy-YqRkvbq_9Z-wF0/viewform" target="_blank" rel="noopener noreferrer" id="gform-btn" class="external-link-btn">
-          <span>画像・ファイルを添付して送信する（Googleフォーム） ↗</span>
-        </a>
+        <label class="form-label" for="field-file">見本の添付（任意）</label>
+        <span class="form-subtext">画像・PDF・資料などの参考データがある場合は選択してください（10MB程度まで）。</span>
+        <input type="file" id="field-file" class="site-input" accept="image/*,.pdf,.ai,.psd,.doc,.docx,.xls,.xlsx,.zip">
       </div>
 
       <div class="form-btn-group">
@@ -501,10 +499,10 @@
     });
   }
 
-  // 「お問合せ内容」チェックボックスの必須チェック ＋ GASへ裏側送信して thanks.html へ移動
+// ★「お問合せ内容」チェックボックスの必須チェック ＋ ファイル同梱で裏側送信して thanks.html へ移動
   const contactForm = document.getElementById('contact-form');
   if (contactForm) {
-    contactForm.addEventListener('submit', function(e) {
+    contactForm.addEventListener('submit', async function(e) {
       const checkedCategories = document.querySelectorAll('input[name="お問合せ内容"]:checked');
       if (checkedCategories.length === 0) {
         e.preventDefault();
@@ -523,27 +521,58 @@
         submitBtn.textContent = '送信中...';
       }
 
-      const formData = new URLSearchParams();
-      const rawData = new FormData(contactForm);
-      for (const [key, value] of rawData.entries()) {
-        formData.append(key, value);
-      }
+      try {
+        const formData = new URLSearchParams();
+        const rawData = new FormData(contactForm);
 
-      fetch(contactForm.action, {
-        method: 'POST',
-        mode: 'no-cors',
-        body: formData
-      })
-      .then(() => {
+        for (const [key, value] of rawData.entries()) {
+          if (typeof value !== 'object') {
+            formData.append(key, value);
+          }
+        }
+
+        const fileInput = document.getElementById('field-file');
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+
+        if (file) {
+          if (file.size > 15 * 1024 * 1024) {
+            alert('ファイルサイズが大きすぎます（15MB以下にしてください）。');
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = '送信する';
+            }
+            return;
+          }
+
+          const base64Data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const result = reader.result.split(',')[1] || '';
+              resolve(result);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+
+          formData.append('fileName', file.name);
+          formData.append('fileMimeType', file.type || 'application/octet-stream');
+          formData.append('fileBase64', base64Data);
+        }
+
+        await fetch(contactForm.action, {
+          method: 'POST',
+          mode: 'no-cors',
+          body: formData
+        });
+
         window.location.href = 'https://tabataworks.com/thanks.html';
-      })
-      .catch(() => {
+      } catch (err) {
         alert('送信中にエラーが発生しました。時間をおいて再度お試しください。');
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.textContent = '送信する';
         }
-      });
+      }
     });
   }
 </script>
